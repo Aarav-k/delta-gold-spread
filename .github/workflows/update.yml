@@ -2,7 +2,7 @@ name: Update gold spread and publish dashboard
 on:
   workflow_dispatch:
   schedule:
-    - cron: '3,33 * * * *'
+    - cron: '11,41 * * * *'
   push:
     branches: [main]
     paths-ignore: ['docs/spread.csv', 'docs/history.json']
