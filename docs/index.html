@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>XAUT–PAXG spread</title>
+<style>
+*{box-sizing:border-box}body{font:16px system-ui,-apple-system,Arial,sans-serif;background:#f5f5f3;margin:0;color:#171717;padding:18px}h1{font-size:28px;margin:6px 0}p{color:#606060;margin:5px 0}.metrics{display:grid;grid-template-columns:1.35fr repeat(5,1fr);gap:22px;margin:30px 0}.metric label{display:block;color:#646464;font-size:15px}.metric strong{display:block;font-size:26px;margin:5px 0}.metric:first-child strong{font-size:42px}nav{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:18px}.group{display:flex;overflow:hidden;border:1px solid #bbb;border-radius:9px;background:white}button,a.download{font:inherit;cursor:pointer;background:white;color:#171717;padding:11px 16px;border:none;border-right:1px solid #eee;text-decoration:none}button:last-child{border-right:0}button.on{background:#171717;color:white}a.download{border:1px solid #bbb;border-radius:9px}.card{background:#fff;border-radius:15px;padding:20px;margin-bottom:14px;position:relative}.card h2{font-size:20px;margin:0 0 4px}.card small{color:#666}.chart{width:100%;height:390px;display:block;touch-action:pan-y}.short{height:280px}.tooltip{position:absolute;background:#171717;color:white;padding:8px 11px;font-size:12px;border-radius:6px;pointer-events:none;display:none;white-space:pre;z-index:2}.status{font-size:13px;color:#666}footer{font-size:13px;color:#666;margin:18px 0}.legend{font-size:14px;margin:6px 0;color:#666}.swatch{display:inline-block;width:16px;height:2px;vertical-align:middle;margin-right:6px}.blue{background:#287dce}.orange{background:#f07739}#reset{border:1px solid #bbb;border-radius:9px;display:none}@media(max-width:850px){.metrics{grid-template-columns:repeat(3,1fr);gap:18px}.metric:first-child strong{font-size:30px}.metric strong{font-size:22px}body{padding:12px}.card{padding:12px}.chart{height:310px}.short{height:240px}button,a.download{padding:10px 12px}}@media(max-width:460px){.metrics{grid-template-columns:repeat(2,1fr)}h1{font-size:23px}.metric label{font-size:13px}}
+</style></head>
+<body>
+<h1>XAUTUSD − PAXGUSD spread</h1><p>Gold token perpetuals on Delta Exchange India. Positive means XAUT is the more expensive one.</p>
+<p id="historyStatus">Connecting to Delta…</p><p class="status" id="quoteStatus">Loading midpoint quotes…</p>
+<div class="metrics" id="metrics">
+<div class="metric"><label>Spread now (mid quotes)</label><strong id="now">—</strong></div>
+<div class="metric"><label>Last 30-min close</label><strong id="last">—</strong></div>
+<div class="metric"><label>Average in period</label><strong id="avg">—</strong></div>
+<div class="metric"><label>Lowest</label><strong id="min">—</strong></div>
+<div class="metric"><label>Highest</label><strong id="max">—</strong></div>
+<div class="metric"><label>XAUT above PAXG</label><strong id="above">—</strong></div>
+</div>
+<nav><div class="group" id="ranges"><button data-range="1">1D</button><button data-range="7">7D</button><button data-range="30">30D</button><button data-range="90">90D</button><button data-range="180">180D</button><button data-range="0" class="on">All</button></div><div class="group" id="units"><button data-unit="usd" class="on">$</button><button data-unit="pct">%</button></div><a class="download" href="spread.csv">Download CSV</a><button id="reset">Reset zoom</button></nav>
+<section class="card"><h2>Spread at each 30-minute close</h2><small>Drag across the chart to zoom. Dashed line = average for the period shown.</small><canvas class="chart" id="spread"></canvas><div class="tooltip"></div></section>
+<section class="card"><h2>Change in spread over each 30 minutes</h2><canvas class="chart short" id="change"></canvas><div class="tooltip"></div></section>
+<section class="card"><h2>Contract prices</h2><div class="legend"><span class="swatch blue"></span>XAUTUSD &nbsp; <span class="swatch orange"></span>PAXGUSD</div><canvas class="chart short" id="prices"></canvas><div class="tooltip"></div></section>
+<footer>Data: <a href="https://docs.delta.exchange/">Delta Exchange public API</a>. Historical closing prices are distinct from live bid/ask midpoints. No trades are placed. Cloud history is updated approximately every 30 minutes; scheduled runs can be delayed. Missing intervals are not interpolated. Percentage spread uses PAXG as denominator, and its change is in percentage points. Timestamps shown in your local time zone.</footer>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);let snapshot={}, live=null;
+let rows=[],state={},range=0,unit="usd",zoom=null,shown=[],historyBusy=false;
+const fmt=(v,u=unit,signed=true)=>!Number.isFinite(v)?"—":(v<0?"−":signed&&v>0?"+":"")+(u==="usd"?"$":"")+Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})+(u==="pct"?"%":"");
+const value=r=>unit==="usd"?r[1]-r[2]:(r[1]-r[2])/r[2]*100;
+const date=t=>new Date(t*1000).toLocaleString();
+function selectRows(){if(!rows.length)return[];const end=rows.at(-1)[0],start=range?end-range*86400+1800:-Infinity;return rows.filter(r=>r[0]>=(zoom?zoom[0]:start)&&r[0]<=(zoom?zoom[1]:end));}
+function metrics(){
+ shown=selectRows();const v=shown.map(value);const q=state.quote;
+ $("now").textContent=q?fmt(unit==="usd"?q.x-q.p:(q.x-q.p)/q.p*100):"—";
+ $("last").textContent=rows.length?fmt(value(rows.at(-1))):"—";
+ $("avg").textContent=v.length?fmt(v.reduce((a,b)=>a+b,0)/v.length):"—";
+ $("min").textContent=v.length?fmt(Math.min(...v)):"—";
+ $("max").textContent=v.length?fmt(Math.max(...v)):"—";
+ $("above").textContent=v.length?Math.round(v.filter(n=>n>0).length/v.length*100)+"% of readings":"—";
+ $("historyStatus").textContent=(rows.length?rows.length.toLocaleString()+" readings since "+date(rows[0][0])+". ":"")+(state.history_status||"Connecting…");
+ $("quoteStatus").textContent=(state.quote_status||"Loading quotes")+(q?" • updated "+date(q.time):"")+(q&&Date.now()/1000-q.time>35?" • STALE":"");
+}
+function niceStep(span){const raw=span/5,p=10**Math.floor(Math.log10(raw));return [1,2,2.5,5,10].find(v=>v*p>=raw)*p;}
+function draw(id,series,average=false,price=false){
+ const c=$(id),ctx=c.getContext("2d"),w=c.clientWidth,h=c.clientHeight,dpr=devicePixelRatio||1;
+ c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);ctx.scale(dpr,dpr);
+ const pad={l:74,r:16,t:24,b:42},pw=w-pad.l-pad.r,ph=h-pad.t-pad.b;
+ if(!shown.length){ctx.fillStyle="#888";ctx.font="14px system-ui";ctx.fillText("Waiting for paired Delta data…",15,40);c.graph=null;return;}
+ const vals=series.flatMap(s=>s.values.filter(Number.isFinite));if(!vals.length){c.graph=null;return}
+ let lo=Math.min(...vals),hi=Math.max(...vals);if(!price){lo=Math.min(0,lo);hi=Math.max(0,hi)}if(lo===hi){lo-=1;hi+=1}
+ const step=niceStep(hi-lo),bottom=Math.floor(lo/step)*step,top=Math.ceil(hi/step)*step;
+ const from=shown[0][0],to=shown.at(-1)[0];
+ const x=t=>pad.l+(t-from)/Math.max(to-from,1800)*pw;
+ const y=v=>pad.t+(top-v)/(top-bottom)*ph;
+ ctx.font="12px system-ui";ctx.textAlign="right";ctx.textBaseline="middle";
+ for(let v=bottom;v<=top+step/10;v+=step){let yy=y(v);ctx.strokeStyle="#e8e8e8";ctx.beginPath();ctx.moveTo(pad.l,yy);ctx.lineTo(w-pad.r,yy);ctx.stroke();ctx.fillStyle="#666";ctx.fillText(fmt(v,price?"usd":unit,false),pad.l-9,yy);}
+ ctx.textAlign="center";ctx.textBaseline="top";const ticks=Math.max(2,Math.floor(pw/110));
+ for(let i=0;i<=ticks;i++){let t=from+(to-from)*i/ticks;let options=to-from<86400*3?{hour:"2-digit",minute:"2-digit",day:"numeric",month:"short"}:{month:"short",day:"numeric"};ctx.fillStyle="#666";ctx.fillText(new Date(t*1000).toLocaleString(undefined,options),x(t),h-pad.b+13);}
+ if(average){let vals=series[0].values.filter(Number.isFinite);let mean=vals.reduce((a,b)=>a+b,0)/vals.length;ctx.strokeStyle="#888";ctx.setLineDash([5,5]);ctx.beginPath();ctx.moveTo(pad.l,y(mean));ctx.lineTo(w-pad.r,y(mean));ctx.stroke();ctx.setLineDash([]);}
+ ctx.save();ctx.beginPath();ctx.rect(pad.l,pad.t,pw,ph);ctx.clip();
+ for(const s of series){ctx.strokeStyle=s.color;ctx.lineWidth=1.2;ctx.beginPath();let pen=false;for(let i=0;i<shown.length;i++){let v=s.values[i];if(!Number.isFinite(v)){pen=false;continue;}let xx=x(shown[i][0]),yy=y(v);if(!pen||i&&shown[i][0]-shown[i-1][0]!==1800)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy);pen=true;}ctx.stroke();}
+ ctx.restore();c.graph={pad,pw,from,to,series,price,x,y};
+}
+function render(){
+ metrics(); const spread=shown.map(value),index=new Map(rows.map((r,i)=>[r[0],i]));
+ const change=shown.map(r=>{let i=index.get(r[0]);return i>0&&r[0]-rows[i-1][0]===1800?value(r)-value(rows[i-1]):null;});
+ draw("spread",[{name:"Spread",color:"#287dce",values:spread}],true);
+ draw("change",[{name:"30m change",color:"#287dce",values:change}]);
+ draw("prices",[{name:"XAUTUSD",color:"#287dce",values:shown.map(r=>r[1])},{name:"PAXGUSD",color:"#f07739",values:shown.map(r=>r[2])}],false,true);
+ $("reset").style.display=zoom?"inline-block":"none";
+}
+for(const id of ["spread","change","prices"]){
+ const c=$(id),tip=c.nextElementSibling;let start=null;
+ function at(e){let g=c.graph;if(!g)return null;return Math.max(g.from,Math.min(g.to,g.from+(e.clientX-c.getBoundingClientRect().left-g.pad.l)/g.pw*(g.to-g.from)));}
+ c.addEventListener("pointermove",e=>{let t=at(e);if(t===null)return;let g=c.graph,idx=0;while(idx+1<shown.length&&Math.abs(shown[idx+1][0]-t)<Math.abs(shown[idx][0]-t))idx++;
+ tip.textContent=date(shown[idx][0])+"\n"+g.series.map(s=>s.name+": "+fmt(s.values[idx],g.price?"usd":unit,!g.price)).join("\n");tip.style.display="block";const r=c.parentElement.getBoundingClientRect();tip.style.left=Math.max(5,Math.min(e.clientX-r.left+12,r.width-tip.offsetWidth-5))+"px";tip.style.top=Math.max(5,e.clientY-r.top-65)+"px";});
+ c.addEventListener("pointerleave",()=>tip.style.display="none");
+ c.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"){start=at(e);c.setPointerCapture(e.pointerId);}});
+ c.addEventListener("pointerup",e=>{let end=at(e);if(start!==null&&end!==null&&Math.abs(end-start)>1800*2){zoom=[Math.min(start,end),Math.max(start,end)];render();}start=null;});
+ c.addEventListener("pointercancel",()=>{start=null;});
+}
+document.querySelectorAll("[data-range]").forEach(b=>b.onclick=()=>{range=+b.dataset.range;zoom=null;document.querySelectorAll("[data-range]").forEach(x=>x.classList.toggle("on",x===b));render()});
+document.querySelectorAll("[data-unit]").forEach(b=>b.onclick=()=>{unit=b.dataset.unit;document.querySelectorAll("[data-unit]").forEach(x=>x.classList.toggle("on",x===b));render()});
+$("reset").onclick=()=>{zoom=null;render()};window.addEventListener("resize",render);
+async function history(){if(historyBusy)return;historyBusy=true;try{let r=await fetch("history.json",{cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);let d=await r.json();rows=d.rows;snapshot=d.state;state={...snapshot,...(live&&Date.now()/1000-live.time<90?{quote:live,quote_status:'Live midpoint quotes'}:{})};render()}catch(e){$("historyStatus").textContent="Cannot load history: "+e.message}finally{historyBusy=false}}
+async function quote(){
+ try{
+  const api="https://api.india.delta.exchange/v2/tickers/";
+  const [a,b]=await Promise.all(["XAUTUSD","PAXGUSD"].map(async symbol=>{const r=await fetch(api+symbol,{cache:"no-store"});if(!r.ok)throw Error("Quote API");const d=await r.json();if(!d.success)throw Error("Quote API");return d.result;}));
+  const mid=t=>{let bid=Number(t.quotes.best_bid),ask=Number(t.quotes.best_ask);if(!Number.isFinite(bid)||bid<=0||ask<bid||!Number.isFinite(ask))throw Error("Invalid quote");return (bid+ask)/2;};
+  const t=Math.floor(Math.min(Number(a.timestamp),Number(b.timestamp))/1e6);
+  if(!Number.isFinite(t)||t<1)throw Error("Missing timestamp");
+  live={x:mid(a),p:mid(b),time:t};state={...snapshot,quote:live,quote_status:Date.now()/1000-t<35?"Live midpoint quotes":"Live API quote timestamp stale"};metrics();
+ }catch(e){
+  live=null;state={...snapshot,quote_status:"Live quote unavailable • scheduled midpoint snapshot"};metrics();
+ }
+}
+history();quote();setInterval(history,60000);setInterval(quote,10000);
+</script></body></html>
