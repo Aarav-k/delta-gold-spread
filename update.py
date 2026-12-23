@@ -1,4 +1,3 @@
-"""One-shot updater for GitHub Actions; reads public data only."""
 import json, time
 from pathlib import Path
 import tracker

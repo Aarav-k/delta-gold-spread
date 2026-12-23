@@ -1,4 +1,3 @@
-"""Read-only public Delta Exchange India market-data tracker."""
 import argparse
 import csv
 import json
@@ -46,7 +45,7 @@ def candles(symbol, start, end):
     result = {}
     for c in get("history/candles", {"resolution": "30m", "symbol": symbol, "start": start, "end": end}):
         t = int(c["time"])
-        # API candle timestamps refer to the start; omit open/incomplete candles.
+
         if start <= t <= end and t % STEP == 0 and t + STEP <= time.time():
             result[t] = positive(c["close"])
     return result
@@ -84,7 +83,7 @@ def fetch_window(start, end):
         write_csv()
 
 def backfill(start, end):
-    # 1,440 timestamps per request (~30 days), under documented 2,000 limit.
+
     for first in range(start, end + 1, 1440 * STEP):
         last = min(end, first + 1439 * STEP)
         fetch_window(first, last)
@@ -102,7 +101,7 @@ def history_worker():
                     backfill(START, end)
                 full_due = time.time() + 6 * 3600
             else:
-                # Re-fetch recent two days; full sync catches missed older pages.
+
                 backfill(max(START, end - 96 * STEP), end)
             with LOCK:
                 times = sorted(ROWS)
@@ -127,7 +126,7 @@ def quote_worker():
             a = get("tickers/" + SYMBOLS[0])
             b = get("tickers/" + SYMBOLS[1])
             x, p = mid(a), mid(b)
-            # Delta ticker timestamps are epoch microseconds.
+
             def stamp(t):
                 n = float(t.get("timestamp", 0))
                 return int(n / 1_000_000 if n > 1e14 else n / 1000 if n > 1e11 else n)
