@@ -1,0 +1,30 @@
+//@version=6
+indicator("XAUUSD Closed Candle Setups", overlay=false)
+bodyMult=input.float(1.5,"Large body multiplier",minval=0.1,step=0.1)
+len=input.int(20,"Prior body average",minval=1)
+allowed=syminfo.ticker=="XAUUSD" and timeframe.isminutes and (timeframe.multiplier==3 or timeframe.multiplier==5) and chart.is_standard
+e8=ta.ema(close,8)
+e21=ta.ema(close,21)
+r=ta.rsi(close,14)
+[m,s,h]=ta.macd(close,12,26,9)
+priorMean=ta.sma(math.abs(close-open),len)[1]
+large=priorMean>0 and math.abs(close-open)>=bodyMult*priorMean
+breakUp=open<math.min(e8[1],e21[1]) and close>math.max(e8,e21) and close>open
+breakDn=open>math.max(e8[1],e21[1]) and close<math.min(e8,e21) and close<open
+crossUp=ta.crossover(m,s)
+crossDn=ta.crossunder(m,s)
+var int segmentBars=0
+segmentBars:=time-time[1]>timeframe.in_seconds()*1000 or na(time[1]) ? 1 : segmentBars+1
+ready=segmentBars>math.max(50,len)
+buy=allowed and ready and barstate.isconfirmed and large and breakUp and r>50 and crossUp and h>h[1]
+sell=allowed and ready and barstate.isconfirmed and large and breakDn and r<50 and crossDn and h<h[1]
+plot(e8,"EMA 8",color=color.aqua,force_overlay=true)
+plot(e21,"EMA 21",color=color.orange,force_overlay=true)
+plot(r,"RSI 14",color=color.blue,display=display.data_window)
+plot(m,"MACD",color=color.aqua)
+plot(s,"Signal",color=color.orange)
+plot(h,"Histogram",color=h>=0?color.teal:color.red,style=plot.style_columns)
+plotshape(buy,"BUY",shape.labelup,location.belowbar,color=color.teal,text="BUY",textcolor=color.white,force_overlay=true)
+plotshape(sell,"SELL",shape.labeldown,location.abovebar,color=color.red,text="SELL",textcolor=color.white,force_overlay=true)
+alertcondition(buy,"Confirmed buy setup","XAUUSD confirmed BUY setup on {{interval}} @ {{close}}")
+alertcondition(sell,"Confirmed sell setup","XAUUSD confirmed SELL setup on {{interval}} @ {{close}}")
