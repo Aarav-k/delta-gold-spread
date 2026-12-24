@@ -18,13 +18,39 @@ segmentBars:=time-time[1]>timeframe.in_seconds()*1000 or na(time[1]) ? 1 : segme
 ready=segmentBars>math.max(50,len)
 buy=allowed and ready and barstate.isconfirmed and large and breakUp and r>50 and crossUp and h>h[1]
 sell=allowed and ready and barstate.isconfirmed and large and breakDn and r<50 and crossDn and h<h[1]
+emaUp=ta.crossover(e8,e21)
+emaDn=ta.crossunder(e8,e21)
+var int side=0
+var bool touched=false
+bool buyEntry=false
+bool sellEntry=false
+if barstate.isconfirmed
+    if segmentBars==1 or not allowed
+        side:=0
+        touched:=false
+    else if emaUp or emaDn
+        side:=emaUp?1:-1
+        touched:=false
+    else if side!=0
+        touched:=touched or (low<=math.max(e8,e21) and high>=math.min(e8,e21))
+        buyEntry:=side==1 and ready and touched and large and close>open and close>math.max(e8,e21) and close>high[1] and r>50 and crossUp and h>h[1]
+        sellEntry:=side==-1 and ready and touched and large and close<open and close<math.min(e8,e21) and close<low[1] and r<50 and crossDn and h<h[1]
+        if buyEntry or sellEntry
+            side:=0
+            touched:=false
+plot(side,"Armed direction (+1 buy, -1 sell)",display=display.data_window)
+plot(touched?1:0,"Retrace observed",display=display.data_window)
 plot(e8,"EMA 8",color=color.aqua,force_overlay=true)
 plot(e21,"EMA 21",color=color.orange,force_overlay=true)
 plot(r,"RSI 14",color=color.blue,display=display.data_window)
 plot(m,"MACD",color=color.aqua)
 plot(s,"Signal",color=color.orange)
 plot(h,"Histogram",color=h>=0?color.teal:color.red,style=plot.style_columns)
-plotshape(buy,"BUY",shape.labelup,location.belowbar,color=color.teal,text="BUY",textcolor=color.white,force_overlay=true)
-plotshape(sell,"SELL",shape.labeldown,location.abovebar,color=color.red,text="SELL",textcolor=color.white,force_overlay=true)
+plotshape(buy,"BUY",shape.labelup,location.belowbar,color=color.teal,text="S BUY",textcolor=color.white,force_overlay=true)
+plotshape(sell,"SELL",shape.labeldown,location.abovebar,color=color.red,text="S SELL",textcolor=color.white,force_overlay=true)
 alertcondition(buy,"Confirmed buy setup","XAUUSD confirmed BUY setup on {{interval}} @ {{close}}")
 alertcondition(sell,"Confirmed sell setup","XAUUSD confirmed SELL setup on {{interval}} @ {{close}}")
+plotshape(buyEntry,"Buy entry",shape.labelup,location.belowbar,color=color.green,text="E BUY",textcolor=color.white,force_overlay=true)
+plotshape(sellEntry,"Sell entry",shape.labeldown,location.abovebar,color=color.maroon,text="E SELL",textcolor=color.white,force_overlay=true)
+alertcondition(buyEntry,"Confirmed buy entry","XAUUSD confirmed BUY entry on {{interval}} @ {{close}}")
+alertcondition(sellEntry,"Confirmed sell entry","XAUUSD confirmed SELL entry on {{interval}} @ {{close}}")
